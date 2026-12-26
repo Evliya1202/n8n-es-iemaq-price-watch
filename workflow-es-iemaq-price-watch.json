@@ -1,0 +1,668 @@
+{
+  "name": "Monitor IeMaq Spain forklift and machinery prices with Apify",
+  "nodes": [
+    {
+      "name": "Guide",
+      "id": "17732c8a-5496-5380-8de3-65f89139dc5d",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -610,
+        -100
+      ],
+      "parameters": {
+        "width": 560,
+        "height": 860,
+        "color": 1,
+        "content": "## IeMaq (Spain) weekly forklift & machinery watch\n\n### How it works\n\nTrack priced Spanish forklifts, pallet trucks, cranes and industrial equipment on IeMaq (iemaq.interempresas.net). Because IeMaq listings omit explicit VAT and fixed-price fields, lower offers route transparently to manual review rather than pretending terms are verified. Listings with conflicting pickup locations (`locationConflict: true`) are highlighted in their own group.\n\n### Setup\n\n1. Create a Header Auth credential with name **Authorization** and value **Bearer <APIFY_TOKEN>**. Select it on Start ES, Poll ES and Read ES.\n2. Run **Manual preview** once and inspect **Build brief**. The template is free; Apify charges per result ($0.0135 for 5 items on Starter, $0 start fee).\n3. Optionally enable Slack, email or webhook delivery and publish for Mondays at 08:00 Europe/Madrid. Manual previews never save snapshots or send alerts.\n\nA lost response can leave a paid run active. Check Apify Runs before starting again."
+      }
+    },
+    {
+      "name": "Step 1",
+      "id": "0e7bc465-81c9-5492-8949-8f0f701c28a7",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -40
+      ],
+      "parameters": {
+        "width": 560,
+        "height": 820,
+        "color": 7,
+        "content": "## 1. Set IeMaq Spain category\nChoose one of 18 supported IeMaq categories (default forklifts/pallet trucks), `pricedOnly` (default `true`), and `maxItems` (1–200). Invalid settings stop before any paid run."
+      }
+    },
+    {
+      "name": "Step 2",
+      "id": "68978212-12cf-562c-8582-d47d07e47feb",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        600,
+        -40
+      ],
+      "parameters": {
+        "width": 1120,
+        "height": 820,
+        "color": 7,
+        "content": "## 2. Fetch IeMaq safely\nStart once at 512 MB. Poll the same run ID up to 40 times. Stop on errors and read the full dataset only after success."
+      }
+    },
+    {
+      "name": "Step 3",
+      "id": "73221aba-33ec-50a7-8da3-9bf2623dfc03",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1760,
+        -40
+      ],
+      "parameters": {
+        "width": 1460,
+        "height": 820,
+        "color": 7,
+        "content": "## 3. Flag price changes & location conflicts\nTrack price moves, new stock and `locationConflict` discrepancies between header and description before quoting freight."
+      }
+    },
+    {
+      "name": "Manual preview",
+      "id": "0ac9f7ed-9843-5b31-8f75-b6eec1e31646",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        80,
+        220
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Monday at 08h",
+      "id": "462770eb-0cf8-5828-8ba2-c0898a837230",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        80,
+        500
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 8,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Watch settings",
+      "id": "fcfcca27-2239-5360-8ea8-0291d7da96a6",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        340,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Edit IeMaq category, pricedOnly and maxItems here. Manual previews also use paid Apify data.\nconst input = {\"category\": \"Logistica/clasificados/Carretillas-y-carros\", \"pricedOnly\": true, \"maxItems\": 5, \"includeDetails\": true};\nif (!Number.isInteger(input.maxItems) || input.maxItems < 1 || input.maxItems > 200) {\n  throw new Error('Choose 1 to 200 rows before starting. No Actor has started.');\n}\nconst allowedCategories = [\n  \"Logistica/clasificados/Carretillas-y-carros\",\n  \"Logistica/clasificados/Equipos-para-elevacion-y-desplazamiento\",\n  \"Equipos-Construccion/clasificados/Gruas-y-equipos-de-elevacion\",\n  \"ObrasPublicas/clasificados/Gruas-y-equipos-de-elevacion\",\n  \"ObrasPublicas/clasificados/Maquinaria-excavacion-carga-acondicionamiento-del-terreno\",\n  \"MetalMecanica/clasificados/Tornos\",\n  \"MetalMecanica/clasificados/Plegadoras-y-curvadoras-de-chapa\",\n  \"MetalMecanica/clasificados/Fresadoras-y-mandrinadoras\",\n  \"MetalMecanica/clasificados/Rectificadoras\",\n  \"MetalMecanica/clasificados/Centros-de-mecanizado\",\n  \"MetalMecanica/clasificados/Prensas\",\n  \"MetalMecanica/clasificados/Cizallas-y-punzonadoras\",\n  \"Madera/clasificados/Maquinaria-de-mecanizado-cepillado-y-regruesado\",\n  \"Graficas/clasificados/Corte-y-encuadernacion\",\n  \"Graficas/clasificados/Impresion-offset\",\n  \"Plastico/clasificados/Extrusoras\",\n  \"Agricola/clasificados/Tractores-y-otros-vehiculos\",\n  \"Envase/clasificados/Maquinaria-de-embalaje\"\n];\nif (!allowedCategories.includes(input.category)) {\n  throw new Error('Invalid category setting. Choose one of the 18 supported IeMaq categories. No Actor has started.');\n}\nif (typeof input.pricedOnly !== 'boolean') {\n  throw new Error('pricedOnly must be true or false. No Actor has started.');\n}\nconst scheduled = ['production', 'trigger'].includes($execution.mode) && $('Monday at 08h').isExecuted;\nreturn [{ json: { input, scheduled, scope: JSON.stringify(input) } }];"
+      }
+    },
+    {
+      "name": "Start ES",
+      "id": "ea665434-d4bd-505a-86fd-0dede14ae4c9",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        680,
+        320
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/actors/evliya~es-iemaq-scraper/runs?memory=512&timeout=600",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "json",
+              "fullResponse": true
+            }
+          }
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Watch settings').first(0, 0).json.input) }}"
+      },
+      "retryOnFail": false,
+      "onError": "stopWorkflow"
+    },
+    {
+      "name": "Check ES",
+      "id": "8dde1965-6a17-5e64-884d-94db5c8cbe09",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        890,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// The only back edge comes from a read-only status request.\nconst responses = $input.all();\nconst { statusCode, body } = responses[0]?.json || {};\nconst start = $('Start ES').first(0, 0).json.body?.data;\nconst run = body?.data;\nconst validId = id => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(id);\nif (responses.length !== 1 || ![200, 201].includes(statusCode) || !validId(start?.id) || run?.id !== start.id) {\n  throw new Error('ES returned a missing or mismatched run ID. Inspect Apify before another start.');\n}\nfunction stop(reason) {\n  throw new Error('ES run ' + run.id + ': ' + reason + '. No restart. Check Apify before another execution.');\n}\nif (['FAILED', 'TIMED-OUT', 'ABORTED', 'TIMING-OUT', 'ABORTING'].includes(run.status)) stop(run.status);\nconst done = run.status === 'SUCCEEDED';\nif (!done && !['READY', 'RUNNING'].includes(run.status)) stop('unrecognized status');\nif (!done && $runIndex >= 40) stop('40 status checks reached');\nif (done && !validId(run.defaultDatasetId)) stop('missing dataset ID');\nreturn [{ json: { runId: run.id, done, datasetId: done ? run.defaultDatasetId : null } }];"
+      }
+    },
+    {
+      "name": "ES succeeded?",
+      "id": "545f6e59-f033-5caf-82bd-df734336f316",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "41c35ef1-2ee2-572d-8450-0148ec0fb4ad",
+              "leftValue": "={{ $json.done }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Wait ES 15s",
+      "id": "9cc9fb45-e6bf-5b43-8293-9ce83470f829",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        570
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 15,
+        "unit": "seconds"
+      }
+    },
+    {
+      "name": "Poll ES",
+      "id": "94cf9141-3973-51e8-8fa6-da5dd97b819b",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        890,
+        570
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/actor-runs/{{ $json.runId }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "json",
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "retryOnFail": false,
+      "onError": "stopWorkflow"
+    },
+    {
+      "name": "Read ES",
+      "id": "0a2cd71f-f9b3-560e-8b36-c073c66aa21e",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1310,
+        320
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/datasets/{{ $json.datasetId }}/items?format=json&clean=false&limit=201",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "json",
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "retryOnFail": false,
+      "onError": "stopWorkflow"
+    },
+    {
+      "name": "Validate ES",
+      "id": "0a1a4b21-2136-5c5e-8dac-72afc2aab57d",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1520,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Keep the HTTP response intact so a batch of listings never fans out into extra paid starts.\nconst packets = $input.all();\nconst { statusCode, body, headers } = packets[0]?.json || {};\nconst limit = $('Watch settings').first(0, 0).json.input.maxItems;\nconst total = Object.entries(headers || {}).find(([key]) => key.toLowerCase() === 'x-apify-pagination-total')?.[1];\nif (packets.length !== 1 || statusCode !== 200 || !Array.isArray(body) || !body.length ||\n    body.length > limit || (total != null && String(total) !== String(body.length))) {\n  throw new Error('ES dataset empty, split, truncated or over limit. Previous snapshot retained.');\n}\nconst seen = new Set();\nconst short = (v, n = 80) => typeof v === 'string' ? v.replace(/[\\u0000-\\u001f\\u007f<>@|*_`~]/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, n) : '';\nconst norm = v => typeof v === 'string' ? v.trim().toLowerCase() : '';\nconst positive = v => Number.isFinite(v) && v > 0 && Number.isSafeInteger(Math.round(v * 100)) && Math.round(v * 100) > 0;\nconst rows = body.map(r => {\n  const id = typeof r?.listingId === 'string' || Number.isSafeInteger(r?.listingId) ? String(r.listingId).trim() : '';\n  if (!/^[A-Za-z0-9_-]{1,80}$/.test(id) || seen.has(id)) throw new Error('ES missing, invalid or duplicate listingId.');\n  seen.add(id);\n  const currencyOK = [r.currency, r.priceCurrency, r.currencyCode].every(v => v === undefined || norm(v) === 'eur');\n  const flagsOK = [r.isAuction, r.priceOnRequest].every(v => v === undefined || v === false);\n  const price = positive(r.priceEur) ? Math.round(r.priceEur * 100) / 100 : null;\n  const url = typeof r.sourceUrl === 'string' ? r.sourceUrl.split(/[?#]/)[0] : '';\n  return {\n    key: 'ES:' + id, listingId: id,\n    title: short(r.title) || short([r.brand, r.model].filter(v => typeof v === 'string').join(' ')) || id,\n    priceEur: price, currency: currencyOK ? 'EUR' : null,\n    pricingTypeEn: flagsOK ? norm(r.pricingTypeEn) : 'non_fixed_or_unknown',\n    vatExcluded: typeof r.vatExcluded === 'boolean' ? r.vatExcluded : null,\n    conditionEn: norm(r.conditionEn),\n    operatingHours: Number.isFinite(r.operatingHours) && r.operatingHours >= 0 ? r.operatingHours : null,\n    loadCapacityKg: Number.isFinite(r.loadCapacityKg) && r.loadCapacityKg > 0 ? r.loadCapacityKg : null,\n    locationConflict: r.locationConflict === true,\n    locationRaw: short(r.locationRaw),\n    descriptionLocationRaw: short(r.descriptionLocationRaw),\n    sourceUrl: /^https:\\/\\/iemaq\\.interempresas\\.net\\/[A-Za-z0-9%./+_(),:=-]+$/i.test(url) && url.length <= 400 ? url : null,\n  };\n});\nreturn [{ json: { rows } }];"
+      }
+    },
+    {
+      "name": "Compare samples",
+      "id": "7a889302-acfc-5fbe-864d-9168cbc3bf62",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1830,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Compare consecutive complete IeMaq samples for this exact category scope.\nconst cfg = $('Watch settings').first(0, 0).json;\nconst rows = $input.first().json.rows;\nconst stored = $getWorkflowStaticData('global').weekly;\nconst prior = stored?.scope === cfg.scope ? stored : null;\nconst before = new Map((prior?.rows || []).map(r => [r.key, r]));\nconst drops = [], review = [], newlySeen = [], locationConflicts = [];\nconst usable = x => Number.isFinite(x) && x > 0;\nconst cents = x => Math.round(x * 100);\nfor (const row of rows) {\n  if (row.locationConflict) locationConflicts.push(row);\n  const prev = before.get(row.key);\n  if (!prev) { newlySeen.push(row); continue; }\n  before.delete(row.key);\n  const pair = [prev, row];\n  const hasPrices = pair.every(x => usable(x.priceEur));\n  const lower = hasPrices && cents(row.priceEur) < cents(prev.priceEur);\n  const reasons = [];\n  if (!hasPrices) reasons.push('missing or invalid price');\n  if (prev.currency !== row.currency || (lower && row.currency !== 'EUR')) reasons.push('currency changed or unclear');\n  if (prev.vatExcluded !== row.vatExcluded || (lower && typeof row.vatExcluded !== 'boolean')) reasons.push('VAT changed or unknown');\n  if (prev.conditionEn !== row.conditionEn || (lower && row.conditionEn !== 'used')) reasons.push('condition changed or not confirmed used');\n  if (prev.pricingTypeEn !== row.pricingTypeEn || (lower && row.pricingTypeEn !== 'fixed_price')) reasons.push('fixed-price status unverified');\n  if (pair.every(x => Number.isFinite(x.operatingHours)) && row.operatingHours < prev.operatingHours) reasons.push('hour meter decreased');\n  if (lower && pair.some(x => x.locationConflict)) reasons.push('conflicting locations');\n  const item = { ...row, previousPriceEur: prev.priceEur, previousVatExcluded: prev.vatExcluded, previousConditionEn: prev.conditionEn };\n  if (reasons.length) review.push({ ...item, reasons });\n  else if (lower) {\n    const saved = cents(prev.priceEur) - cents(row.priceEur);\n    drops.push({ ...item, decreaseEur: saved / 100, decreasePct: Math.round(saved * 10000 / cents(prev.priceEur)) / 100 });\n  }\n}\ndrops.sort((a, b) => b.decreasePct - a.decreasePct);\nconst capturedAt = new Date().toISOString();\nconst report = {\n  mode: cfg.scheduled ? 'scheduled' : 'preview', capturedAt, previousAt: prior?.capturedAt || null,\n  baseline: !prior, sampleSize: rows.length, category: cfg.input.category, pricedOnly: cfg.input.pricedOnly,\n  drops, review, locationConflicts, newlySeen, notSeen: [...before.values()],\n};\nreturn [{ json: { report, snapshot: { capturedAt, scope: cfg.scope, rows } } }];"
+      }
+    },
+    {
+      "name": "Build brief",
+      "id": "40177730-711c-523b-89c5-bc8850e3ae1b",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2040,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const { report, snapshot } = $input.first().json;\nconst money = n => Number.isFinite(n) ? 'EUR ' + n.toFixed(2) : 'unknown';\nconst spot = r => r.key + ' ' + r.title + (r.loadCapacityKg ? ' (' + r.loadCapacityKg + ' kg)' : '');\nconst pair = r => spot(r) + ' | ' + money(r.previousPriceEur) + ' → ' + money(r.priceEur);\nconst subject = 'IeMaq Spain | ' + report.capturedAt.slice(0, 10) + ' | ' + report.review.length + ' review · ' + report.drops.length + ' drops';\nconst groups = [\n  ['Confirmed drops', report.drops, r => pair(r) + ' (-' + r.decreasePct + '%)'],\n  ['Manual review (verify VAT / terms)', report.review, r => pair(r) + ' | ' + r.reasons.join(', ')],\n  ['Location conflicts (verify pickup)', report.locationConflicts, r => spot(r) + ' | listing: ' + (r.locationRaw || '?') + ' | description: ' + (r.descriptionLocationRaw || '?')],\n  ['New to sample', report.newlySeen, r => spot(r) + ' | ' + money(r.priceEur)],\n  ['Not seen in sample', report.notSeen, spot],\n];\nconst lines = [subject, report.mode + ' · ' + report.sampleSize + ' rows · ' +\n  (report.baseline ? 'baseline only' : 'previous sample ' + report.previousAt),\n  'IeMaq omits explicit VAT and fixed-price flags, so lower Spanish quotes enter manual review until verified.'];\nfor (const [label, items, render] of groups) {\n  lines.push('', label + ' (' + items.length + ')');\n  let printed = 0, remaining = 640;\n  for (const r of items) {\n    const detail = render(r) + (r.sourceUrl ? '\\n' + r.sourceUrl : '');\n    if (detail.length > remaining) break;\n    lines.push(detail);\n    remaining -= detail.length + 1;\n    printed++;\n  }\n  if (printed < items.length) lines.push('+' + (items.length - printed) + ' more in report');\n}\nreturn [{ json: { subject, text: lines.join('\\n'), report, snapshot } }];"
+      }
+    },
+    {
+      "name": "Save on schedule",
+      "id": "ec6db202-4282-5066-80f9-78c9860673c7",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2250,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const { report, snapshot, subject, text } = $input.first().json;\nconst scheduled = $('Watch settings').first(0, 0).json.scheduled === true;\nif (scheduled && report.mode === 'scheduled') {\n  // Only successful production executions persist the replacement.\n  $getWorkflowStaticData('global').weekly = snapshot;\n}\nreturn [{ json: { scheduled, subject, text, report } }];"
+      }
+    },
+    {
+      "name": "Scheduled delivery?",
+      "id": "162f8335-00a6-57aa-8e03-d4996de17fe5",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2460,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "5896b7ca-4607-5e5e-89af-33e32aad7fc6",
+              "leftValue": "={{ $json.scheduled }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Preview only",
+      "id": "0799949c-d7a6-5448-8f9f-a45f92a79db3",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2690,
+        620
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Send to Slack",
+      "id": "f334cd5f-ce96-54eb-87ad-10738546b84e",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        2960,
+        140
+      ],
+      "parameters": {
+        "authentication": "accessToken",
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "={{ $vars.WATCH_SLACK_CHANNEL }}",
+          "mode": "id"
+        },
+        "messageType": "text",
+        "text": "={{ $json.text }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false,
+          "unfurl_links": false,
+          "unfurl_media": false,
+          "mrkdwn": false,
+          "link_names": false
+        }
+      },
+      "disabled": true,
+      "retryOnFail": false,
+      "onError": "stopWorkflow"
+    },
+    {
+      "name": "Send by email",
+      "id": "4c6744a1-ba5c-5f5e-8a55-f49f670ad439",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        2960,
+        350
+      ],
+      "parameters": {
+        "operation": "send",
+        "fromEmail": "={{ $vars.WATCH_FROM }}",
+        "toEmail": "={{ $vars.WATCH_TO }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.text }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "disabled": true,
+      "retryOnFail": false,
+      "onError": "stopWorkflow"
+    },
+    {
+      "name": "POST report",
+      "id": "27520a0c-e011-5b47-8bff-5e87bff62f13",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2960,
+        560
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $vars.WATCH_WEBHOOK_URL }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "fullResponse": true
+            }
+          }
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.report) }}"
+      },
+      "retryOnFail": false,
+      "onError": "stopWorkflow",
+      "disabled": true
+    }
+  ],
+  "connections": {
+    "Manual preview": {
+      "main": [
+        [
+          {
+            "node": "Watch settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monday at 08h": {
+      "main": [
+        [
+          {
+            "node": "Watch settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Watch settings": {
+      "main": [
+        [
+          {
+            "node": "Start ES",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start ES": {
+      "main": [
+        [
+          {
+            "node": "Check ES",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check ES": {
+      "main": [
+        [
+          {
+            "node": "ES succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ES succeeded?": {
+      "main": [
+        [
+          {
+            "node": "Read ES",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait ES 15s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read ES": {
+      "main": [
+        [
+          {
+            "node": "Validate ES",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait ES 15s": {
+      "main": [
+        [
+          {
+            "node": "Poll ES",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Poll ES": {
+      "main": [
+        [
+          {
+            "node": "Check ES",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate ES": {
+      "main": [
+        [
+          {
+            "node": "Compare samples",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compare samples": {
+      "main": [
+        [
+          {
+            "node": "Build brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build brief": {
+      "main": [
+        [
+          {
+            "node": "Save on schedule",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save on schedule": {
+      "main": [
+        [
+          {
+            "node": "Scheduled delivery?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scheduled delivery?": {
+      "main": [
+        [
+          {
+            "node": "Send to Slack",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send by email",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "POST report",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Preview only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Madrid"
+  }
+}
