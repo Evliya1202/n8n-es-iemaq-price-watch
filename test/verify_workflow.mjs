@@ -48,11 +48,15 @@ test('Graph, node references, IDs, both IF ports and reachability', () => {
   assert.deepEqual(edges('Scheduled delivery?', 1), ['Preview only']);
 });
 
-test('Public files, clean .gitignore, and zero embedded credentials or personal addresses', () => {
+test('Public files, clean .gitignore, isolated WATCH_ES_* variables, and zero embedded secrets', () => {
   const allowed = ['.gitignore', 'LICENSE', 'README.md', 'PUBLISH_KIT.md', file, 'test'];
   for (const f of readdirSync(root)) assert.ok(allowed.includes(f) || f === '.git', 'Unexpected entry ' + f);
   assert.deepEqual(readdirSync(join(root, 'test')), ['verify_workflow.mjs']);
   assert.ok(read('.gitignore').includes('!' + file), '.gitignore must unignore ' + file);
+  assert.equal(node('Send to Slack').parameters.channelId.value, '={{ $vars.WATCH_ES_SLACK_CHANNEL }}');
+  assert.equal(node('Send by email').parameters.fromEmail, '={{ $vars.WATCH_ES_FROM }}');
+  assert.equal(node('Send by email').parameters.toEmail, '={{ $vars.WATCH_ES_TO }}');
+  assert.equal(node('POST report').parameters.url, '={{ $vars.WATCH_ES_WEBHOOK_URL }}');
   const secrets = [
     /apify_api_[a-z0-9_-]{10,}/i, /(?:ghp_|github_pat_|xox[baprs]-|sk-)[a-z0-9_-]{14,}/i,
     /\bbearer\s+[a-zA-Z0-9._~-]{12,}/i, /hooks\.slack\.com\/services\/[a-z0-9/]+/i,
@@ -197,16 +201,28 @@ test('Lower Spanish offer without explicit VAT/fixed-price flags routes to revie
   assert.equal(r.result.review.length, 1);
   assert.match(r.result.review[0].reasons.join(' '), /VAT|fixed-price/);
 });
-test('Location conflict populates locationConflicts list with both raw locations', () => {
-  const r = week({ rows: [esRow({ priceEur: 22000, locationConflict: true, locationRaw: 'Madrid', descriptionLocationRaw: 'TARRAGONA' })] });
+test('Location conflict keeps ID and both locations visible even with very long title and URL', () => {
+  const longUrl = 'https://iemaq.interempresas.net/Logistica/clasificados/' + 'a'.repeat(300);
+  const r = week({ rows: [esRow({ priceEur: 22000, title: 'T'.repeat(75), locationConflict: true, locationRaw: 'Madrid', descriptionLocationRaw: 'TARRAGONA', sourceUrl: longUrl })] });
   assert.equal(r.result.locationConflicts.length, 1);
+  assert.match(r.brief.text, /ES:3491083/);
   assert.match(r.brief.text, /Madrid/);
   assert.match(r.brief.text, /TARRAGONA/);
 });
-test('Unsupported IeMaq category stops before paid Start ES', () => {
+test('All-null price batch aborts and preserves previous baseline', () => {
   const trace = [];
-  assert.throws(() => run({ trace, edit: s => s.replace('Logistica/clasificados/Carretillas-y-carros', 'bad/cat') }), /Invalid category/);
-  assert.ok(!trace.includes('Start ES'));
+  assert.throws(() => week({ rows: [esRow({ priceEur: null })], trace }), /zero priced/);
+  assert.ok(!trace.includes('Save on schedule'));
+});
+test('Unsupported IeMaq category or non-boolean includeDetails stops before paid Start ES', () => {
+  for (const edit of [
+    s => s.replace('Logistica/clasificados/Carretillas-y-carros', 'bad/cat'),
+    s => s.replace('"includeDetails": true', '"includeDetails": "1"')
+  ]) {
+    const trace = [];
+    assert.throws(() => run({ trace, edit }), /Invalid|includeDetails/);
+    assert.ok(!trace.includes('Start ES'));
+  }
 });
 
 let failures = 0;
